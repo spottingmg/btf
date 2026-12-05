@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Betriebshofliste</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.Default.css">
 <style>
 :root{--bg:#f5f5f7;--card:#fff;--tx:#1a1a1a;--mut:#6b6b73;--line:#e2e2e8;--acc:#b40055;--ok:#1b7f3b;--warn:#a86a00;--bad:#c0262d}
 @media (prefers-color-scheme:dark){:root{--bg:#141417;--card:#1d1d22;--tx:#ececf0;--mut:#9a9aa6;--line:#2c2c34;--acc:#ff5fa2;--ok:#4cc27a;--warn:#e0a23c;--bad:#ff6b73}}
@@ -36,6 +39,21 @@ tbody tr:hover{background:color-mix(in srgb,var(--acc) 6%,transparent)}
 .tag{display:inline-block;padding:.05rem .5rem;border-radius:99px;font-size:.78rem;font-weight:600;border:1px solid currentColor}
 .miss{color:var(--mut)}.fahrt{color:var(--ok)}.hof{color:var(--acc)}.off{color:var(--warn)}
 .mut{color:var(--mut)}
+.seg{display:inline-flex;margin-bottom:.6rem}
+.seg button{border-radius:0;padding:.4rem 1.1rem}
+.seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0;margin-left:-1px}
+.mapbar{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin-bottom:.5rem}
+#map{height:calc(100vh - 250px);height:calc(100dvh - 250px);min-height:420px;border:1px solid var(--line);border-radius:10px;background:#e8ecef;z-index:0}
+.bm{background:none;border:0}
+.bm svg{display:block;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))}
+.bm .bb{position:absolute;right:-7px;bottom:-5px;background:#7a0039;color:#fff;font:700 10px/1 system-ui,sans-serif;padding:2px 4px;border-radius:8px;border:1.5px solid #fff;white-space:nowrap}
+.marker-cluster-small,.marker-cluster-medium,.marker-cluster-large{background-color:rgba(180,0,85,.28)}
+.marker-cluster-small div,.marker-cluster-medium div,.marker-cluster-large div{background-color:rgba(180,0,85,.92);color:#fff;font-weight:700}
+.leaflet-popup-content{font:13px/1.45 system-ui,sans-serif;color:#1a1a1a;margin:12px 16px}
+.leaflet-popup-content .pt{font-size:14px;margin-bottom:2px}
+.leaflet-popup-content .ps{font-weight:700;margin-bottom:3px}
+.leaflet-popup-content .pv{font-size:11px;color:#444}
+.leaflet-popup-content .pr{font-size:12px;color:#555;margin-top:2px}
 .msg{padding:1rem;border:1px dashed var(--line);border-radius:10px;margin-bottom:.8rem;background:var(--card)}
 .msg.err{border-color:var(--bad)}
 dialog{border:1px solid var(--line);border-radius:12px;background:var(--card);color:var(--tx);max-width:min(980px,96vw);width:100%;max-height:94vh;overflow:auto;padding:1rem}
@@ -54,6 +72,7 @@ pre{white-space:pre-wrap;word-break:break-all;font-size:.78rem;background:var(--
   .bar button{flex:1 1 auto;padding:.5rem .4rem}
   .bar input{flex:1 1 100%;padding:.55rem .7rem}
   .box{border:0;background:transparent;overflow:visible}
+  #map{height:calc(100vh - 300px);height:calc(100dvh - 300px);min-height:360px}
   table,tbody{display:block}
   thead{display:none}
   tbody tr{display:grid;grid-template-columns:auto 1fr auto;gap:.15rem .7rem;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:.65rem .8rem;margin-bottom:.55rem}
@@ -90,6 +109,7 @@ pre{white-space:pre-wrap;word-break:break-all;font-size:.78rem;background:var(--
 </header>
 <main>
   <div id="notice"></div>
+  <div class="seg" id="views"><button data-v="liste" class="on">Liste</button><button data-v="karte">Karte</button></div>
   <div class="bar">
     <button data-f="alle" class="on">Alle</button>
     <button data-f="fahrt">Unterwegs</button>
@@ -99,7 +119,11 @@ pre{white-space:pre-wrap;word-break:break-all;font-size:.78rem;background:var(--
     <input id="q" type="search" placeholder="Wagen, Linie, Kurs, Dienst, Strang …">
     <span class="mut" id="cnt"></span>
   </div>
-  <div class="box">
+  <div id="mapbox" hidden>
+    <div class="mapbar"><button id="mFit">Alle zeigen</button><button id="mHof">Betriebshof</button><span class="mut" id="mCnt"></span></div>
+    <div id="map"></div>
+  </div>
+  <div class="box" id="listBox">
     <table>
       <thead><tr>
         <th data-s="wagen">Wagen</th><th data-s="line">Linie</th><th data-s="kurs">Kurs</th><th data-s="dienst">Dienst</th>
@@ -155,6 +179,8 @@ pre{white-space:pre-wrap;word-break:break-all;font-size:.78rem;background:var(--
   <div class="row"><button id="bDetClose" class="on">Schließen</button></div>
 </dialog>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.js"></script>
 <script>
 (()=>{
 const LS='betriebshofliste.v1';
@@ -451,6 +477,79 @@ function buildRows(){
   rows.forEach(r=>{if(r.status==='hof'&&r.k.hofSince)r.ort+=' · seit '+new Date(r.k.hofSince).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})});
   return rows;
 }
+/* ---------- Kartenansicht (OpenStreetMap, Busse im NEW-Design) ---------- */
+let view=S.view==='karte'?'karte':'liste', map=null, cluster=null; const markers={};
+const NEWC='#b40055';
+function busIcon(r){
+  const st=r.status,hof=st==='hof',off=st==='off',c=off?'#8b8b96':NEWC,size=hof?30:36;
+  const fill=hof?c:'#fff',gl=hof?'#fff':c;
+  const lbl=st==='fahrt'?(r.k.lineStable||''):hof&&r.strang!=null&&String(r.strang).length<=4?String(r.strang):'';
+  const svg=`<svg width="${size}" height="${size}" viewBox="0 0 36 36"><circle cx="18" cy="18" r="16" fill="${fill}" stroke="${c}" stroke-width="3"/>
+    <rect x="10.5" y="9" width="15" height="16" rx="3" fill="none" stroke="${gl}" stroke-width="2"/>
+    <rect x="12.5" y="11.5" width="11" height="6" rx="1.2" fill="${gl}"/>
+    <circle cx="14.5" cy="21.3" r="1.3" fill="${gl}"/><circle cx="21.5" cy="21.3" r="1.3" fill="${gl}"/>
+    <rect x="12" y="25" width="3" height="3" rx="1" fill="${gl}"/><rect x="21" y="25" width="3" height="3" rx="1" fill="${gl}"/></svg>`;
+  return L.divIcon({className:'bm',iconSize:[size,size],iconAnchor:[size/2,size/2],popupAnchor:[0,-size/2],html:svg+(lbl?`<span class="bb">${esc(lbl)}</span>`:'')});
+}
+function busPopup(r){
+  const k=r.k,col=r.status==='fahrt'?'#1b9a3f':r.status==='hof'?NEWC:'#a86a00';
+  const head=(k.lineStable?'Linie '+esc(k.lineStable)+(k.dest?' – '+esc(k.dest):''):esc(k.dest||'Wagen '+k.wagen));
+  const where=r.status==='hof'?esc(r.ort||'Betriebshof'):esc(r.coord||'');
+  const stop=stopText(k);
+  return `<div class="pt">${head}</div><div class="ps" style="color:${col}">${ST[r.status]}${r.status==='hof'&&k.hofSince?' seit '+new Date(k.hofSince).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):''}</div>
+    <div class="pv">Vehicle: <b>${esc(k.wagen)}</b>${k.kurs?' · Kurs '+esc(k.kurs):''}${k.dienst?' · Dienst '+esc(k.dienst):''}</div>
+    ${where?`<div class="pr">${where}</div>`:''}${stop?`<div class="pr">Halt: ${esc(stop)}</div>`:''}${k.side?`<div class="pr">${esc(k.side)}</div>`:''}
+    <div class="pr">Zuletzt: ${k.ts?new Date(k.ts).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'}):'–'}</div>`;
+}
+function ensureMap(){
+  if(map)return true;
+  if(typeof L==='undefined'||!L.markerClusterGroup){$('map').innerHTML='<div class="msg err" style="margin:1rem">Die Kartenbibliothek konnte nicht geladen werden (Internetverbindung?).</div>';return false}
+  map=L.map('map',{zoomControl:true}).setView([51.19,6.44],12);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-Mitwirkende'}).addTo(map);
+  cluster=L.markerClusterGroup({maxClusterRadius:36,disableClusteringAtZoom:18,showCoverageOnHover:false,spiderfyOnMaxZoom:true});
+  map.addLayer(cluster);
+  return true;
+}
+let fitted=false;
+function drawMap(rows){
+  if(!ensureMap())return;
+  const keep=new Set();let n=0;
+  for(const r of rows){
+    const p=posOf(r.k);if(!p||!isFinite(p.lat)||!isFinite(p.lon))continue;
+    const w=String(r.k.wagen);keep.add(w);n++;
+    let m=markers[w];
+    if(!m){m=markers[w]=L.marker([p.lat,p.lon],{icon:busIcon(r),title:'Wagen '+w,riseOnHover:true});m.bindPopup('',{maxWidth:320});cluster.addLayer(m)}
+    else{if(m.getLatLng().lat!==p.lat||m.getLatLng().lng!==p.lon)m.setLatLng([p.lat,p.lon]);m.setIcon(busIcon(r))}
+    m._st=r.status;m.setPopupContent(busPopup(r));
+  }
+  for(const w of Object.keys(markers)){if(!keep.has(w)){cluster.removeLayer(markers[w]);delete markers[w]}}
+  $('mCnt').textContent=`${n} Busse auf der Karte${rows.length>n?` · ${rows.length-n} ohne Position`:''}`;
+  if(!fitted&&n){fitted=true;fitAll()}
+}
+function fitAll(){const ms=Object.values(markers);if(!ms.length||!map)return;map.fitBounds(L.featureGroup(ms).getBounds().pad(.1),{maxZoom:16})}
+function fitHof(){
+  if(!map)return;
+  const ms=Object.values(markers).filter(m=>m._st==='hof');
+  if(ms.length){map.fitBounds(L.featureGroup(ms).getBounds().pad(.2),{maxZoom:19});return}
+  const a=S.anchors.filter(x=>isFinite(x.lat)&&isFinite(x.lon));
+  if(a.length)map.fitBounds(L.latLngBounds(a.map(x=>[x.lat,x.lon])).pad(.3),{maxZoom:19});
+}
+function focusBus(w){
+  setView('karte');
+  const m=markers[String(w)];if(!m||!cluster)return;
+  cluster.zoomToShowLayer(m,()=>{map.setView(m.getLatLng(),Math.max(map.getZoom(),17));m.openPopup()});
+}
+function setView(v){
+  view=v;S.view=v;save();
+  document.querySelectorAll('#views button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+  $('mapbox').hidden=v!=='karte';$('listBox').hidden=v==='karte';
+  document.querySelector('.bar').hidden=false;
+  render();
+  if(v==='karte'&&map)setTimeout(()=>{map.invalidateSize();},50);
+}
+document.querySelectorAll('#views button').forEach(b=>b.onclick=()=>setView(b.dataset.v));
+$('mFit').onclick=fitAll;$('mHof').onclick=fitHof;
+$('tb').addEventListener('click',e=>{const a=e.target.closest('a.onmap');if(a){e.preventDefault();focusBus(a.closest('tr').dataset.w)}});
 function render(){
   const q=$('q').value.trim().toLowerCase();
   let rows=buildRows();
@@ -461,9 +560,10 @@ function render(){
     <td class="n">${esc(r.k.wagen)}</td><td class="n">${esc(r.k.lineStable)}</td><td>${esc(r.k.kurs)}</td><td>${esc(r.k.dienst)}</td>
     <td><span class="tag ${r.status}">${ST[r.status]}</span></td><td class="wrap">${r.status==='hof'||r.status==='miss'?esc(r.ort)+(r.coord?'<br><span class="mut">'+esc(r.coord)+'</span>':''):esc(r.coord)}</td><td class="stop">${stopHtml(r.k)}</td><td class="wrap mut">${esc(r.k.dest)}${r.k.side?'<br><span class="side">'+esc(r.k.side)+'</span>':''}</td>
     <td class="mut">${ago(r.k.ts)}</td>
-    <td>${posOf(r.k)?`<a href="${mapUrl(posOf(r.k))}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Karte</a>`:''}<a href="#" class="raw" style="margin-left:.6rem">Roh</a></td></tr>`).join('');
+    <td>${posOf(r.k)?`<a href="#" class="onmap" style="margin-right:.6rem">Karte</a><a href="${mapUrl(posOf(r.k))}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Maps</a>`:''}<a href="#" class="raw" style="margin-left:.6rem">Roh</a></td></tr>`).join('');
   const total=Object.keys(S.known).length,all=buildRows().length;
   $('cnt').textContent=all?`${rows.length} von ${all} Wagen`:'';
+  if(view==='karte')drawMap(rows);
   if(!total&&es&&$('conn').classList.contains('on'))notice('Verbunden, aber unter diesem Pfad liegen keine Fahrzeuge. Pfad in den Einstellungen prüfen.');
 }
 function showRaw(e){
@@ -656,7 +756,7 @@ $('seekClose').onclick=()=>$('dSeek').close();
 $('seekGo').onclick=()=>{const t=$('seekQ').value.split(/[\s,;]+/).filter(Boolean);if(t.length)seek(t)};
 $('seekQ').addEventListener('keydown',e=>{if(e.key==='Enter')$('seekGo').click()});
 $('seekWatch').onclick=()=>{const t=watchList().map(w=>w.w);$('seekQ').value=t.join(' ');if(t.length)seek(t)};
-connect();render();loadHist();setInterval(loadHist,10*60*1000);
+connect();setView(view);loadHist();setInterval(loadHist,10*60*1000);
 })();
 
 </script>
